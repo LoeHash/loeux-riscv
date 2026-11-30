@@ -127,7 +127,7 @@ Requirements: RISC-V cross-compiler, QEMU, OpenSBI.
 - [x] `stdin` / `stdout` / `stderr`
 - [x] User programs
 - [x] Shell
-- [ ] Copy-on-Write
+- [x] Copy-on-Write
 - [ ] Network stack
 - [ ] Graphics driver
 
