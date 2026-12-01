@@ -110,6 +110,8 @@ void kstart(unsigned long hart_id, unsigned long ft_addr)
         {
                 panic(PANIC_ERROR, "kstart vfs_mount: error!\n");
         }
+
+        // TODO: rootfs in the future.
         print_mount_table();
 
         // 初始化第一个进程

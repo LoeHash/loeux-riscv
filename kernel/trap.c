@@ -90,6 +90,12 @@ void kernel_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
                 return;
         }
 
+        if (ts != 0)
+        {
+                to_kill(ts);
+                kexit(-1);
+        }
+
         show_kernel_trap_error_info(scause, sepc, stval, sstatus);
         while (1)
         {

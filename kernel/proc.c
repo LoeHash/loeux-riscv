@@ -471,7 +471,7 @@ void scheduler()
                         // printk("no process available!
                         // end with hart id: %d\n",
                         // get_cpu_id());
-                        w_stvec((uint64_t)kernel_trap_vec);
+                        // w_stvec((uint64_t)kernel_trap_vec);
                         intr_on();
                         asm volatile("wfi");
                         intr_off();
