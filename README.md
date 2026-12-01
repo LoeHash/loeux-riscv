@@ -8,7 +8,7 @@ A from-scratch RISC-V operating system kernel.
 
 loeux is a hobby operating system kernel for the RISC-V architecture, written from scratch.
 
-The name is **Loe** + **Unix**. The goal is to understand how a real system works, from the first instruction after reset to a user-mode shell.
+The name is **Loe** + **Unix**. The goal is to understand how a real system works, from the first instruction after reset to a user-mode shell — and beyond, into copy-on-write, signals, graphics and a self-hosted compiler.
 
 ---
 
@@ -36,28 +36,55 @@ There was no single breakthrough. Just consistent progress, one commit at a time
 
 ---
 
+## Milestones
+
+| Date | Milestone |
+|---|---|
+| 2026-07-24 | First commit `<init> init....` |
+| 2026-07-30 | Sv39 paging, `alloc_page` / `free_page` / `pte_walk` / `kvminit` |
+| 2026-08-01 | Kernel trap, `task_struct`, trampoline |
+| 2026-08-02 | Scheduler + CLINT timer |
+| 2026-08-08 | VirtIO block driver |
+| 2026-08-12 | VFS + FAT12, `stdin`/`stdout`/`stderr` |
+| 2026-08-17 | **First user program runs** |
+| 2026-09-07 | `kfork`, per-process fd table, file refcount |
+| 2026-09-10 | `exit`/`wait`, ZOMBIE state, shell (lsh) |
+| 2026-09-13 | **Slab allocator** |
+| 2026-09-18 | **EXT2 + VFS rewrite**, **TTY layer** |
+| 2026-09-20 | VirtIO GPU, 16 MB DMA area, framebuffer |
+| 2026-09-21 | **kgfx** image library, bitmap font, GPU TTY, keyboard driver |
+| 2026-09-23 | ANSI color terminal |
+| 2026-09-24 | **lcc** C compiler ported, `copy_to/from_user` lazy allocation |
+| 2026-11-08 | **Copy-on-Write** |
+| 2026-11-09 | `unlink` / `rmdir`, `get_sys_tick` |
+| 2026-11-10 | vim paging (PageUp/PageDown), syscall timing |
+| 2026-11-15 | Function plotter, lsh tab-completion / history / clear |
+| 2026-11-21 | **Signal struct** & `task_struct` integration, secondary-core FPU setup |
+
+---
+
 ## Architecture
 
 ```
-User programs (shell, ls, cat, mkdir, touch, echo, pwd)
+User programs (shell, ls, cat, mkdir, touch, echo, pwd, vim, lcc, plotter)
         │
         ▼
-System call interface (open/read/write/close/mkdir/sbrk/...)
+System call interface (open/read/write/close/mkdir/unlink/rmdir/sbrk/...)
         │
         ▼
-VFS layer ──────────────┬──────────────┐
-        │               │              │
-        ▼               ▼              ▼
-      EXT2           FAT12           TTY
-        │               │              │
-        └───────┬───────┘              │
-                ▼                      ▼
-        VirtIO block driver      UART / console
-                │
-                ▼
+VFS layer ──────────┬──────────────┬──────────────┐
+        │           │              │              │
+        ▼           ▼              ▼              ▼
+      EXT2        FAT12           TTY            GPU
+        │           │              │              │
+        └─────┬─────┘              ▼              ▼
+              ▼              UART / console   kgfx / bitmap font
+        VirtIO block driver                    VirtIO GPU (DMA)
+              │
+              ▼
         Physical memory (alloc_page / free_page)
-                │
-                ▼
+              │
+              ▼
         Slab allocator
 ```
 
@@ -65,18 +92,35 @@ VFS layer ──────────────┬────────�
 
 ## Features
 
-- **Multi-core boot** — Brings up all available RISC-V harts.
+- **Multi-core boot** — Brings up all available RISC-V harts; secondary cores get their own kernel stacks and FPU setup.
 - **Virtual memory** — Sv39 page tables with kernel/user address space separation.
-- **Preemptive scheduling** — Round-robin scheduler driven by CLINT timer interrupts.
+- **Preemptive scheduling** — Round-robin scheduler driven by CLINT timer interrupts, SMP-safe (`tp` corrected after cross-hart migration).
+- **Copy-on-Write** — Page-level COW for `fork`.
+- **Signals** — `signal` struct defined and integrated with `task_struct` (in progress).
 - **Block I/O** — VirtIO block device driver with synchronous read/write.
 - **Filesystems** — FAT12 and EXT2, both behind a common VFS abstraction layer.
-- **VFS** — `open`, `read`, `write`, `close`, `mount`, path resolution following POSIX lexical rules.
-- **Memory management** — `alloc_page` / `free_page` for physical pages, Slab allocator for small objects, `sbrk` with lazy allocation.
-- **TTY layer** — Unified interface for terminal devices.
+- **VFS** — `open`, `read`, `write`, `close`, `mount`, path resolution following POSIX lexical rules; `unlink` / `rmdir`.
+- **Memory management** — `alloc_page` / `free_page` for physical pages, Slab allocator for small objects, `sbrk` with lazy allocation, lazy `copy_to/from_user`.
+- **TTY layer** — Unified interface for terminal devices; `VFS_STD_DEVICE` macro switches stdio between GPU and UART.
 - **Standard I/O** — `stdin`, `stdout`, `stderr` exposed through the VFS layer.
+- **Graphics** — VirtIO GPU driver, 16 MB DMA area, framebuffer, `kgfx` kernel image library, bitmap font, GPU-backed TTY.
+- **Color terminal** — ANSI color escape sequences.
 - **User mode** — Loads and executes user programs; handles system calls.
-- **Shell** — A minimal user-space shell, based on [brenns10/lsh](https://github.com/brenns10/lsh).
-- **Debugging tools** — `vmprint` for page-table inspection, built-in test suites.
+- **Shell** — lsh with tab-completion, arrow-key history, Ctrl+L clear.
+- **User-space vim** — Cursor movement, paging, colors.
+- **lcc compiler** — A small C compiler ported to run on loeux.
+- **Debugging tools** — `vmprint` for page-table dump (PTE contents only), `printk` with float support, syscall latency tracing (`get_sys_tick`), built-in test suites.
+
+---
+
+## Notable Bugs Fixed
+
+- **Timer one-shot re-arm** — SBI timer is one-shot; every timer trap must call `sbi_set_timer()` or the CPU loops in timer traps (looks like a hang under high-frequency syscalls).
+- **SMP `get_task()` TOCTOU** — `tp` (hart id) must be re-set by the scheduler after cross-hart migration; the old trap frame must not restore a stale `tp`.
+- **sleeplock initialization** — Uninitialized wait queues caused NULL-dereference panics; all file locks must be initialized and released on every path.
+- **VirtIO GPU black screen** — Must `TRANSFER_TO_HOST_2D` before `FLUSH`, otherwise QEMU flushes an all-zero resource image.
+- **FAT12 directory semantics** — Fixed directory creation, `size == 0` traversal, and parent-cluster inference.
+- **Multi-core `alloc_page`/`free_page` race** — Fixed with proper locking.
 
 ---
 
@@ -99,9 +143,11 @@ Requirements: RISC-V cross-compiler, QEMU, OpenSBI.
 .
 ├── asm/            # Assembly: entry, trampoline, context switch
 ├── boot/           # Boot code for primary and secondary cores
-├── drivers/        # Device drivers (VirtIO disk, TTY)
+├── drivers/        # Device drivers
+│   └── gpu/        #   VirtIO GPU driver
 ├── fs/             # Filesystems (VFS, FAT12, EXT2)
 ├── include/        # All headers
+│   └── kgfx/       #   Kernel graphics library
 ├── kernel/         # Core kernel (start, trap, proc, spinlock, printk, syscall)
 ├── mm/             # Memory management (physical, virtual, paging, slab)
 ├── test/           # Test routines
@@ -115,7 +161,7 @@ Requirements: RISC-V cross-compiler, QEMU, OpenSBI.
 
 - [x] Multi-core boot
 - [x] Sv39 virtual memory
-- [x] Process scheduler
+- [x] Process scheduler (SMP-safe)
 - [x] Timer interrupts
 - [x] VirtIO block driver
 - [x] VFS abstraction layer
@@ -126,10 +172,15 @@ Requirements: RISC-V cross-compiler, QEMU, OpenSBI.
 - [x] `sbrk` with lazy allocation
 - [x] `stdin` / `stdout` / `stderr`
 - [x] User programs
-- [x] Shell
-- [ ] Copy-on-Write
+- [x] Shell (tab-completion, history, clear)
+- [x] Copy-on-Write
+- [x] Graphics driver (VirtIO GPU + kgfx + bitmap font)
+- [x] Color terminal
+- [x] User-space vim
+- [x] lcc C compiler
+- [x] `unlink` / `rmdir`
+- [ ] Signal mechanism (in progress)
 - [ ] Network stack
-- [ ] Graphics driver
 
 ---
 
