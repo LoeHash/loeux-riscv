@@ -66,8 +66,8 @@ int main(int argc, char *argv[])
                 }
 
                 // 稍作延时再重启，避免 lsh 立刻退出导致死循环刷屏
-                for (volatile int i = 0; i < 50000000; i++)
-                        ;
+                // for (volatile int i = 0; i < 50000000; i++)
+                //         ;
                 printf("[init] restarting lsh...\n");
         }
 
