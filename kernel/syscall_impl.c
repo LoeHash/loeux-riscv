@@ -10,6 +10,24 @@
 #include <slab.h>
 #include <riscv.h>
 
+uint64_t sys_debug_get_all_task()
+{
+        uint64_t user_buf;
+        get_arg_addr(0, &user_buf);
+        char *buf = alloc_page();
+        uint64_t *p = (uint64_t *)tasks, *end = p + sizeof(struct task_struct) * NTASKS;
+        page_table pg = get_task()->pg;
+        for (; p < end;)
+        {
+                uint64_t offset = p - end + 1;
+                memcpy(buf, p, offset);
+                copy_to_user(pg, user_buf, buf, offset);
+                p += offset;
+        }
+        free_page(buf);
+        return 0;
+}
+
 uint64_t sys_get_tick()
 {
         return rdtime();

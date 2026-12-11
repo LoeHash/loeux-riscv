@@ -2,6 +2,19 @@
 
 // STDIO //////////////////////////////////////////////////////////
 
+int get_all_task(const void *buf)
+{
+        int ret;
+        __asm__ volatile("mv a0, %1\n"
+                         "li a7, %2\n"
+                         "ecall\n"
+                         "mv %0, a0\n"
+                         : "=r"(ret)
+                         : "r"(buf), "i"(SYSCALL_DEBUG_GET_ALL_TASK)
+                         : "a0", "a7", "memory");
+        return ret;
+}
+
 uint64_t get_tick()
 {
         uint64_t ret;

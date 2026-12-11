@@ -1,3 +1,4 @@
+#include "vfs.h"
 #include <type.h>
 #include <trap.h>
 #include <stdint.h>
@@ -92,6 +93,7 @@ void kernel_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
 
         if (ts != 0)
         {
+                vfs_write(ts->ofile[1], "segmation fault! the task has been killed by kernel!\n", 52 + 1);
                 to_kill(ts);
                 kexit(-1);
         }
