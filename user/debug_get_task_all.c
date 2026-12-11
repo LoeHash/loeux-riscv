@@ -4,8 +4,9 @@ void hexdump(const void *data, size_t len);
 
 int main()
 {
-        char *buf = sbrk(2048 * 128);
-        get_all_task(buf);
+        const char *buf = sbrk(2048 * 128);
+        int res = get_all_task(buf);
+        printf("syscall result: %d\n", res);
         hexdump(buf, 512);
         return 0;
 }

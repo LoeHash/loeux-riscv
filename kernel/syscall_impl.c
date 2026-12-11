@@ -14,18 +14,34 @@ uint64_t sys_debug_get_all_task()
 {
         uint64_t user_buf;
         get_arg_addr(0, &user_buf);
+
         char *buf = alloc_page();
-        uint64_t *p = (uint64_t *)tasks, *end = p + sizeof(struct task_struct) * NTASKS;
+        if (!buf)
+                return -1;
+
+        char *src = (char *)tasks;
+        size_t total = sizeof(struct task_struct) * NTASKS;
         page_table pg = get_task()->pg;
-        for (; p < end;)
+        uint64_t ret = 0;
+
+        for (size_t off = 0; off < total;)
         {
-                uint64_t offset = p - end + 1;
-                memcpy(buf, p, offset);
-                copy_to_user(pg, user_buf, buf, offset);
-                p += offset;
+                size_t chunk = total - off;
+                if (chunk > PAGE_SIZE)
+                        chunk = PAGE_SIZE;
+
+                memcpy(buf, src + off, chunk);
+                if (copy_to_user(pg, user_buf + off, buf, chunk))
+                {
+                        ret = -1;
+                        break;
+                }
+
+                off += chunk;
         }
+
         free_page(buf);
-        return 0;
+        return ret;
 }
 
 uint64_t sys_get_tick()
