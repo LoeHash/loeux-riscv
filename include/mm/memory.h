@@ -10,6 +10,7 @@
 #define NR_BANKS_SIZE 16
 #define PG_4K_SHIFT 12
 #define PG_4K_SIZE (1 << 12)
+#define PAGE_SIZE PG_4K_SIZE
 
 #define PHY_TO_PAGE(phys) \
         (&((struct page *)_phy_start)[((phys_addr_t)(phys) - MEMORY_START) >> PG_4K_SHIFT])
