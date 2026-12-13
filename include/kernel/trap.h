@@ -3,40 +3,40 @@
 #include <stdint.h>
 
 /*
-		内核执行流
+                内核执行流
 
-		scheduler
-		    │
-	       swtch(cpu,A)
-		    │
-		    ▼
-	       A 的内核流
-		    │
-	      ┌─────┴─────┐
-	      │           │
-	  用户态        内核态
-	      │           │
-	    trap         trap
-	      │           │
-	user_trap      kernel_trap
-	      │           │
-	      └─────┬─────┘
-		    │
-		  yield
-		    │
-		  sched
-		    │
-	    swtch(A,cpu)
-		    │
-		    ▼
-		scheduler
-		    │
-	     ...选择 B...
-		    │
-	     swtch(cpu,B)
-		    │
-		    ▼
-		  B ...
+                scheduler
+                    │
+               swtch(cpu,A)
+                    │
+                    ▼
+               A 的内核流
+                    │
+              ┌─────┴─────┐
+              │           │
+          用户态        内核态
+              │           │
+            trap         trap
+              │           │
+        user_trap      kernel_trap
+              │           │
+              └─────┬─────┘
+                    │
+                  yield
+                    │
+                  sched
+                    │
+            swtch(A,cpu)
+                    │
+                    ▼
+                scheduler
+                    │
+             ...选择 B...
+                    │
+             swtch(cpu,B)
+                    │
+                    ▼
+                  B ...
 
 
 */
@@ -58,6 +58,11 @@
 void init_kernel_trap_vec();
 void kernel_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval);
 uint64_t user_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval);
-void setup_return_trapframe(struct task_struct* ts);
+void setup_return_trapframe(struct task_struct *ts);
 
+#define NOTIFY_USER_BE_KILLED(ts, info, length, fd_id)     \
+        do                                                 \
+        {                                                  \
+                vfs_write(ts->ofile[fd_id], info, length); \
+        } while (0)
 #endif

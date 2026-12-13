@@ -93,7 +93,7 @@ void kernel_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
 
         if (ts != 0)
         {
-                vfs_write(ts->ofile[1], "segmation fault! the task has been killed by kernel!\n", 52 + 1);
+                NOTIFY_USER_BE_KILLED(ts, "segmation fault! the task has been killed by kernel!\n", 52 + 1, 1);
                 to_kill(ts);
                 kexit(-1);
         }
@@ -183,12 +183,13 @@ uint64_t user_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
                 printk("   scause : %0#lx\n", scause);
                 printk("   sepc   : %0#lx\n", sepc);
                 printk("   stval  : %0#lx\n", stval);
-
+                NOTIFY_USER_BE_KILLED(ts, "segmation fault! the task has been killed by kernel!\n", 52 + 1, 1);
                 to_kill(ts);
         }
 
         if (ts->dead == 1)
         {
+                NOTIFY_USER_BE_KILLED(ts, "segmation fault! the task has been killed by kernel!\n", 52 + 1, 1);
                 kexit(-1);
         }
 
