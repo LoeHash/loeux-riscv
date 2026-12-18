@@ -9,7 +9,7 @@ int main(int argc, char **argv)
                 int a = fork();
                 if (a == 0)
                 {
-                        execvp("ls", NULL);
+                        execvp("/ls", NULL);
                 }
                 counter--;
         }

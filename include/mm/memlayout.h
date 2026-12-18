@@ -99,6 +99,8 @@
 #define DMA_END        (END_OF_KERNEL_STACK - PG_4K_SIZE) // DMA 区上界（不含），下方留一页保护
 #define DMA_START_BASE (DMA_END - DMA_SIZE)               // DMA 区起始物理地址
 
+#define SIGNAL_GUARD_PAGE DMA_START_BASE - PG_4K_SIZE
+#define SIGNAL_TRAMPOLINE SIGNAL_GUARD_PAGE - PG_4K_SIZE
 
 // 用户栈顶
 // 在当前阶段我仅作内核在0x80000000处的恒等映射

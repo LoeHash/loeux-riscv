@@ -16,6 +16,7 @@ LDFLAGS := -T kernel/kernel.lds -nostdlib
 OBJS := asm/kernel_trap_vec.o\
 	asm/trampoline.o\
 	asm/switch.o\
+	asm/signal_trampoline.o\
 	boot/entry.o\
 	boot/sec_entry.o\
 	kernel/start.o\
@@ -57,7 +58,7 @@ OBJS := asm/kernel_trap_vec.o\
 	test/slab_test.o\
 	utils/hashmap.o\
 	font/ascii8x16.o\
-
+	ipc/signal.o\
 
 
 TARGET := kernel.elf
@@ -90,6 +91,8 @@ asm:
 	$(MAKE) -C asm	
 test:
 	$(MAKE) -C test
+ipc:
+	$(MAKE) -C ipc
 
 $(TARGET): $(OBJS)
 	$(LD) $(LDFLAGS) -o $@ $^
@@ -106,6 +109,7 @@ $(OBJS):
 asm/kernel_trap_vec.o: asm/kernel_trap_vec.S
 asm/trampoline.o: asm/trampoline.S
 asm/switch.o: asm/switch.S
+asm/signal_trampoline.o: asm/signal_trampoline.S
 boot/entry.o: boot/entry.S
 boot/sec_entry.o: boot/sec_entry.S
 
@@ -148,6 +152,7 @@ test/vm_test.o: test/vm_test.c
 test/slab_test.o: test/slab_test.c 
 utils/hashmap.o: utils/hashmap.c 
 font/ascii8x16.o: font/ascii8x16.c
+ipc/signal.o: ipc/signal.c
 
 clean:
 	$(MAKE) -C boot clean
@@ -159,6 +164,7 @@ clean:
 	$(MAKE) -C mm clean
 	$(MAKE) -C user clean
 	$(MAKE) -C asm clean
+	$(MAKE) -C ipc clean
 	rm -f $(TARGET) $(TARGET_BIN)
 qemu:
 	qemu-system-riscv64 \

@@ -1,3 +1,4 @@
+#include "memlayout.h"
 #include <vm.h>
 #include <elf.h>
 #include <memory.h>
@@ -92,10 +93,13 @@ int mappages(
         last = va + size - PG_4K_SIZE;
         for (;;)
         {
-                // printk("va: %0#lx\n", a);
-
-                if ((pte = pte_walk(pagetable, a, 1)) == 0)
+                
+                
+                if ((pte = pte_walk(pagetable, a, 1)) == 0){
+                        printk("fail!\n");
                         return -1;
+                }
+
                 if (*pte & PTE_V)
                 {
                         printk("va: %0#lx, pa: %0#lx\n", a, pa);

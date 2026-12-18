@@ -1,3 +1,4 @@
+#include "slab.h"
 #include <vfs.h>
 #include <type.h>
 #include <trap.h>
@@ -11,17 +12,21 @@
 #include <syscall.h>
 #include <spinlock.h>
 #include <vm.h>
-#include <lib.h>
+#include <include/lib.h>
+#include <include/ipc/signal.h>
 
 extern uint64_t main_core;
 extern char kernel_trap_vec[];
 extern char _trampoline_jump[];
 extern char _trampoline_ret[];
+extern char __signal_trampoline_[];
 
 static void show_kernel_trap_error_info(uint64_t scause,
                                         uint64_t sepc,
                                         uint64_t stval,
                                         uint64_t sstatus);
+
+
 
 /// @brief
 /// @param scause 保存异常发生时的 PC
@@ -164,8 +169,8 @@ uint64_t user_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
                  * The CPU may be trapped in a continuous timer-interrupt loop.
                  *                      26-09-17        loehash
                  */
-                sbi_set_timer(rdtime() +
-                              (BASE_FREQUENCY / TIMER_TICKS_PER_SEC));
+                // sbi_set_timer(rdtime() +
+                //               (BASE_FREQUENCY / TIMER_TICKS_PER_SEC));
                 yield();
         }
         else if (scause == PAGE_FAULT_LOAD_SCAUSE ||
@@ -193,7 +198,34 @@ uint64_t user_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
                 kexit(-1);
         }
 
-        // TODO: 检查是否有信号需要处理
+        
+        if (SIGNAL_READY(ts)) {
+                // TODO: 检查是否有信号需要处理
+                uint64_t func_addr;
+
+                // 构建信号帧
+                struct sigframe *sf = slab_alloc(sizeof(struct sigframe));
+
+                do_signal_handle(ts, &func_addr,&(sf->signo));
+
+                
+                // 保存当前的用户寄存器
+                memcpy(&sf->regs, &ts->utf, sizeof(struct trapframe));
+                sf->old_blocked = ts->signal_blocked;
+                sf->signal_trampoline = (uint64_t)__signal_trampoline_;
+
+                // 将信号帧拷贝到用户
+                copy_to_user(ts->pg, ts->utf->sp, (char *)sf, sizeof(struct sigframe));
+                ts->sf_addr = ts->utf->sp;
+                // 空出栈
+                ts->utf->sp -= sizeof(struct sigframe);
+                // 设置基本参数
+                ts->utf->sepc = func_addr;
+                ts->utf->a0= sf->signo;
+                ts->utf->ra = sf->signal_trampoline;
+                slab_free(sf);
+                 
+        }
 
         setup_return_trapframe(ts);
         // intr_on(); 不要开启，否则会创造出一个窗口期
@@ -224,6 +256,8 @@ void init_kernel_trap_vec()
 {
         w_stvec((uint64_t)kernel_trap_vec);
 }
+
+
 
 static void show_kernel_trap_error_info(uint64_t scause,
                                         uint64_t sepc,

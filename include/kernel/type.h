@@ -1,8 +1,9 @@
 #ifndef _INC_TYPE
 #define _INC_TYPE
 
-#include <stdbool.h>
-#include <stdint.h>
+#include <include/stdbool.h>
+#include <include/stdint.h>
+
 
 #ifndef NULL
 #define NULL ((void *)0)
@@ -13,10 +14,14 @@
 
 /*
  最大信号处理函数数量
-        每个进程最多可以注册128个信号处理函数
+        每个进程最多可以注册64个信号处理函数
         此外，内核会直接根据索引号调用对应的信号处理函数
  */
-#define NSIGNAL_HANDLERS_MAX 128
+#define NSIGNAL_HANDLERS_MAX 64
+typedef int signal_t;
+typedef int64_t signal_pending_mask_t;
+typedef void (*signal_handler_t)(int); // 信号处理函数指针类型
+
 
 typedef char padding_t;
 
@@ -29,9 +34,7 @@ struct spinlock
 typedef unsigned long phys_addr_t;
 typedef unsigned long vir_addr_t;
 typedef struct spinlock spinlock_t;
-typedef int signal_t;
-typedef int32_t signal_pending_mask_t;
-typedef void (*signal_handler_t)(int); // 信号处理函数指针类型
+
 
 /// @brief 表示一页的管理信息
 struct page
@@ -102,7 +105,7 @@ struct trapframe
         /*   8 */ uint64_t kernel_sp;     // 每一个进程对应的唯一的内核栈
         /*  16 */ uint64_t kernel_trap;   // usertrap()
         /*  24 */ uint64_t kernel_hartid; // saved kernel tp
-        /*  32 */ uint64_t sepc;          // 不要在刚枪的时候右键。。。
+        /*  32 */ uint64_t sepc;          
         /*  40 */ uint64_t ra;
         /*  48 */ uint64_t sp;
         /*  56 */ uint64_t gp;
@@ -232,7 +235,28 @@ struct task_struct
         // signal 相关
         signal_handler_t signal_handlers[NSIGNAL_HANDLERS_MAX]; // 信号处理函数数组
         signal_pending_mask_t signal_pending_mask;              // 信号待处理掩码
-        signal_t signal_pending;                                // 当前待处理信号, 无信号为-1
+        signal_t signal_doing;                                  // 当前正在处理的信号
+        signal_pending_mask_t signal_blocked;                   // 被阻塞的信号
+        spinlock_t signal_lk;                                   // 投递信号锁
+        uint64_t sf_addr;                                      // 信号帧的地址
+};
+
+// 信号帧 在用户栈上
+struct sigframe {
+
+    // 保存的被中断用户上下文
+    struct trapframe regs;
+
+    // 作为 handler 的 a0
+    signal_t signo;        
+
+    // 原阻塞掩码，sigreturn 时恢复
+    signal_pending_mask_t old_blocked;
+
+    
+    uint64_t signal_trampoline;
+
+    
 };
 
 struct cpu

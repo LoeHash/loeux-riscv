@@ -29,6 +29,8 @@ extern uint64_t sys_unlink();
 extern uint64_t sys_rmdir();
 extern uint64_t sys_get_tick();
 extern uint64_t sys_debug_get_all_task();
+extern uint64_t sys_sigreturn();
+
 
 static syscall_func_t syscalls[] = {
     [0] 0,                                               // syscall id = 0,
@@ -53,6 +55,7 @@ static syscall_func_t syscalls[] = {
     [SYSCALL_RMDIR] sys_rmdir,                           // []
     [SYSCALL_GETSYSTICK] sys_get_tick,                   // []
     [SYSCALL_DEBUG_GET_ALL_TASK] sys_debug_get_all_task, // []
+    [SYSCALL_SIGRETURN] sys_sigreturn, // []
 };
 
 static char *syscalls_names[] = {
@@ -78,6 +81,7 @@ static char *syscalls_names[] = {
     [SYSCALL_RMDIR] "sys_rmdir",                           // []
     [SYSCALL_GETSYSTICK] "sys_get_tick",                   // []
     [SYSCALL_DEBUG_GET_ALL_TASK] "sys_debug_get_all_task", // []
+    [SYSCALL_SIGRETURN] "sys_sigreturn", // []
 };
 
 static uint64_t get_arg_reg(int n)

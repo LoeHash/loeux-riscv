@@ -10,6 +10,17 @@
 #include <slab.h>
 #include <riscv.h>
 
+uint64_t sys_sigreturn()
+{
+        struct task_struct *ts = get_task();
+        struct sigframe *sf = slab_alloc(sizeof(struct sigframe));
+        copy_from_user(ts->pg, (char *)sf, ts->sf_addr, sizeof(struct sigframe));
+        acquire(&ts->signal_lk);
+        ts->signal_blocked = sf->old_blocked;
+        ts->signal_doing = 0;
+        release(&ts->signal_lk);
+}
+
 uint64_t sys_debug_get_all_task()
 {
         uint64_t user_buf;

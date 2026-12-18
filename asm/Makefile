@@ -6,7 +6,7 @@ CFLAGS := -march=rv64gc -mabi=lp64 -nostdlib -ffreestanding -g -O2
 
 .PHONY: all clean
 
-all: kernel_trap_vec.o trampoline.o switch.o
+all: kernel_trap_vec.o trampoline.o switch.o signal_trampoline.o
 
 %.o: %.S
 	$(CC) $(CFLAGS) -c $< -o $@

@@ -1,3 +1,4 @@
+#include "memlayout.h"
 #include <elf.h>
 #include <lib.h>
 #include <memory.h>
@@ -29,6 +30,7 @@ struct task_struct *initask = NULL;
 static int init_task_startup = 0;
 extern char _trampoline_jump[];
 extern char _trampoline_ret[];
+extern char __signal_trampoline_[];
 extern char kernel_trap_vec[];
 static uint64_t pid_counter = 1;
 static spinlock_t pid_lock = {0};
@@ -44,7 +46,7 @@ static void do_free_task_heap(page_table pg,
                               uint64_t heap_start,
                               uint64_t heap_history_max);
 
-static page_table mapping_task_pgtable_tf_and_tp(struct task_struct *ts);
+static page_table mapping_task_pgtable_tf_and_tp_and_sigtrampoline(struct task_struct *ts);
 
 // 初始化用户第一个进程
 void init_user()
@@ -267,7 +269,7 @@ struct task_struct *alloc_task(bool is_create_pg)
                                 }
 
                                 // 映射trapframe和trampoline
-                                if (mapping_task_pgtable_tf_and_tp(new_task) == 0)
+                                if (mapping_task_pgtable_tf_and_tp_and_sigtrampoline(new_task) == 0)
                                 {
                                         free_task(new_task);
                                         release(&new_task->lk);
@@ -524,7 +526,7 @@ void init_tasks()
                 }
 
                 init_spinlock(&(ts->lk));
-
+                init_spinlock(&(ts->signal_lk));
                 ts->state = INITLIZED;
                 ts->kstack = TASK_KERNEL_STACK(ts - tasks);
                 ts->stvec = (uint64_t)kernel_trap_vec; // task 第一次运行时处于
@@ -591,6 +593,7 @@ void free_task_pgtable(page_table pagetable, uint64_t sz)
         // 但不释放对应物理页
         pg_unmap(pagetable, TRAMPOLINE, 1, 0);
         pg_unmap(pagetable, TRAPFRAME_MAPPING, 1, 0);
+        pg_unmap(pagetable, SIGNAL_TRAMPOLINE, 1, 0);
 
         // 这里就不会取消映射了
         pg_user_vmfree(pagetable, sz);
@@ -627,7 +630,7 @@ page_table create_task_pgtable(struct task_struct *ts)
 /// @brief 创建进程的tf和tp
 /// @param ts
 /// @return 出错时返回0 否则返回pg本身
-static page_table mapping_task_pgtable_tf_and_tp(struct task_struct *ts)
+static page_table mapping_task_pgtable_tf_and_tp_and_sigtrampoline(struct task_struct *ts)
 {
         page_table pg = ts->pg;
 
@@ -653,6 +656,18 @@ static page_table mapping_task_pgtable_tf_and_tp(struct task_struct *ts)
                      PTE_R | PTE_W) < 0)
         {
                 pg_unmap(pg, TRAMPOLINE, 1, 0);
+                pg_user_vmfree(pg, 0);
+                return 0;
+        }
+
+        if (mappages(pg,
+                     SIGNAL_TRAMPOLINE,
+                     PG_4K_SIZE,
+                     (uint64_t) __signal_trampoline_,
+                     PTE_V | PTE_R | PTE_X | PTE_U) < 0)
+        {
+                pg_unmap(pg, TRAMPOLINE, 1, 0);
+                pg_unmap(pg, TRAPFRAME_MAPPING, 1, 0);
                 pg_user_vmfree(pg, 0);
                 return 0;
         }
