@@ -1,3 +1,6 @@
+#include <hashmap.h>
+#include <stdint.h>
+#include <include/ipc/signal.h>
 #include <syscall.h>
 #include <type.h>
 #include <vm.h>
@@ -10,15 +13,105 @@
 #include <slab.h>
 #include <riscv.h>
 
+extern hash_table_t *global_running_tasks;
+
+uint64_t sys_signal(void)
+{
+        int64_t signo;
+        uint64_t handler_addr;
+
+        get_arg_i64(0, &signo);
+        get_arg_u64(1, &handler_addr);
+
+        struct task_struct *ts = get_task();
+
+        if (signo <= 0 || signo >= NSIGNAL_HANDLERS_MAX){
+                return (uint64_t)-1;
+        }
+
+        if (signo == SIGKILL || signo == SIGSTOP){
+                return (uint64_t)-1;
+        }
+        
+
+        acquire(&ts->signal_lk);
+        signal_handler_t old = ts->signal_handlers[signo-1];
+        
+        ts->signal_handlers[signo-1] = (signal_handler_t)handler_addr;
+        
+        
+        release(&ts->signal_lk);
+        
+        return (uint64_t)old;
+}
+
+uint64_t sys_kill(void)
+{
+        int pid, signo;
+        get_arg_int(0, &pid);
+        get_arg_int(1, &signo);
+        printk("sent signo: %d\n", signo);
+        if (signo <= 0 || signo >= NSIGNAL_HANDLERS_MAX){
+                return (uint64_t)-1;
+        }
+
+        struct task_entry *te;
+        struct task_struct *target;
+        te = hash_table_lookup_u64(global_running_tasks, pid);
+        if (te == NULL){
+                return (uint64_t)-1;
+        }
+        target = te->task;
+
+        if (target == NULL){
+                return (uint64_t)-1;
+        }
+
+
+        acquire(&target->signal_lk);
+        target->signal_pending_mask |= (1u << (signo-1));
+        release(&target->signal_lk);
+    
+        return 0;
+}
+
+uint64_t sys_raise(void){
+        return 0;
+}
+
+uint64_t sys_sigprocmask(void){
+        return 0;
+}
+
 uint64_t sys_sigreturn()
 {
         struct task_struct *ts = get_task();
         struct sigframe *sf = slab_alloc(sizeof(struct sigframe));
-        copy_from_user(ts->pg, (char *)sf, ts->sf_addr, sizeof(struct sigframe));
+        if (sf == NULL)
+        {
+                return (uint64_t)-1;
+        }
+
+        int copy_ret = copy_from_user(ts->pg, (char *)sf, ts->sf_addr, sizeof(struct sigframe));
+        if (copy_ret != 0)
+        {
+                slab_free(sf);
+                return (uint64_t)-1;
+        }
+
         acquire(&ts->signal_lk);
         ts->signal_blocked = sf->old_blocked;
         ts->signal_doing = 0;
         release(&ts->signal_lk);
+
+        // 恢复进入信号处理函数前的完整用户现场。
+        memcpy(ts->utf, &sf->regs, sizeof(*ts->utf));
+        ts->sf_addr = 0;
+        uint64_t restored_a0 = ts->utf->a0;
+        slab_free(sf);
+
+        // syscall 公共出口会把返回值写回 a0，返回原 a0 避免覆盖恢复值。
+        return restored_a0;
 }
 
 uint64_t sys_debug_get_all_task()

@@ -8,11 +8,12 @@
 #define HASH_TABLE_MIN_SIZE     8
 
 typedef struct hash_node {
-    void    *key;       /* 键指针，由调用者拥有，哈希表不复制也不释放 */
-    void    *value;     /* 值指针，由调用者拥有，哈希表不复制也不释放 */
-    uint32_t key_len;   /* 键的字节长度 */
-    uint32_t hash;      /* 缓存该键的哈希值，避免重复计算 */
-    struct hash_node *next; /* 同桶冲突链的下一个节点 */
+        void    *key;       /* 键指针，由调用者拥有，哈希表不复制也不释放 */
+        void    *value;     /* 值指针，由调用者拥有，哈希表不复制也不释放 */
+        uint32_t key_len;   /* 键的字节长度 */
+        uint32_t hash;      /* 缓存该键的哈希值，避免重复计算 */
+        struct hash_node *next; /* 同桶冲突链的下一个节点 */
+        uint64_t key_inline; // val
 } hash_node_t;
 
 typedef struct hash_table {
@@ -97,5 +98,14 @@ void hash_table_foreach(hash_table_t *ht,
 /// @return 插入成功返回 true；键已存在、参数非法或节点分配失败返回 false。
 bool hash_table_insert_if_absent(hash_table_t *ht, const void *key,
                                  uint32_t key_len, void *value);
+
+
+bool hash_table_insert_u64(hash_table_t *ht, uint64_t key,
+                           void *value, bool overwrite);
+bool hash_table_insert_u64_if_absent(hash_table_t *ht, uint64_t key,
+                                     void *value);
+void *hash_table_lookup_u64(hash_table_t *ht, uint64_t key);
+bool hash_table_delete_u64(hash_table_t *ht, uint64_t key);
+bool hash_table_delete_u64_ex(hash_table_t *ht, uint64_t key, void **out_value);
 
 #endif

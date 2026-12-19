@@ -1,4 +1,6 @@
+#include "hashmap.h"
 #include "memlayout.h"
+#include "type.h"
 #include <elf.h>
 #include <lib.h>
 #include <memory.h>
@@ -45,8 +47,13 @@ static void wake_wait_parent(struct task_struct *p);
 static void do_free_task_heap(page_table pg,
                               uint64_t heap_start,
                               uint64_t heap_history_max);
+static void __running_map_pid_remove_and_free(struct task_struct *task);
 
 static page_table mapping_task_pgtable_tf_and_tp_and_sigtrampoline(struct task_struct *ts);
+
+hash_table_t *global_running_tasks;
+
+
 
 // 初始化用户第一个进程
 void init_user()
@@ -80,6 +87,17 @@ void init_user()
         }
 
         ts->state = RUNNABLE;
+
+        // 同时初始化全局运行中的task hashmap
+        global_running_tasks = hash_table_create(NTASKS, NULL, NULL);
+        
+        struct task_entry *te = slab_alloc(sizeof(struct task_entry));
+
+        te->pid = initask->pid;
+        te->task = initask;
+
+        // 将第一个进程加入
+        hash_table_insert_u64_if_absent(global_running_tasks, initask->pid, te);
 }
 
 /// @brief 设置进程工作目录。
@@ -196,7 +214,7 @@ void first_ret()
                         panic(PANIC_ERROR, "inituser: a0 is -1!\n");
                 }
         }
-
+        // printk("pid: %d\n",ts->pid);
         setup_return_trapframe(ts);
         uint64_t satp = MAKE_SATP(ts->pg);
         uint64_t trampoline_userret =
@@ -269,6 +287,7 @@ struct task_struct *alloc_task(bool is_create_pg)
                                 }
 
                                 // 映射trapframe和trampoline
+                                // 以及信号蹦床页
                                 if (mapping_task_pgtable_tf_and_tp_and_sigtrampoline(new_task) == 0)
                                 {
                                         free_task(new_task);
@@ -850,6 +869,11 @@ int kexit(int exit_code)
 
         acquire(&ts->lk);
 
+        
+        // 从全局ht中摘除
+        __running_map_pid_remove_and_free(ts);
+
+
         // 1. 关闭所有打开的文件
         exit_fs(ts);
 
@@ -1131,6 +1155,14 @@ int kfork()
 
         new_ts->state = RUNNABLE;
         pid_t child_pid = new_ts->pid;
+
+        struct task_entry *te = slab_alloc(sizeof(struct task_entry));
+        te->pid = child_pid;
+        te->task = new_ts;
+
+        // 加入
+        hash_table_insert_u64_if_absent(global_running_tasks, child_pid, te);
+
         release(&new_ts->lk);
 
         return child_pid;
@@ -1657,4 +1689,20 @@ void _wakeup(void *chan)
 
                 release(&t->lk);
         }
+}
+
+
+static void __running_map_pid_remove_and_free(struct task_struct *task)
+{
+    void *removed = NULL;
+
+    
+    if (!hash_table_delete_u64_ex(global_running_tasks,
+                                  (uint64_t)task->pid, &removed)) {
+        
+        return;
+    }
+
+    // 此时removed是task_entry
+    slab_free(removed);
 }

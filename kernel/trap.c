@@ -26,8 +26,6 @@ static void show_kernel_trap_error_info(uint64_t scause,
                                         uint64_t stval,
                                         uint64_t sstatus);
 
-
-
 /// @brief
 /// @param scause 保存异常发生时的 PC
 /// @param sepc   保存异常发生时的 PC
@@ -188,7 +186,6 @@ uint64_t user_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
                 printk("   scause : %0#lx\n", scause);
                 printk("   sepc   : %0#lx\n", sepc);
                 printk("   stval  : %0#lx\n", stval);
-                NOTIFY_USER_BE_KILLED(ts, "segmation fault! the task has been killed by kernel!\n", 52 + 1, 1);
                 to_kill(ts);
         }
 
@@ -198,33 +195,47 @@ uint64_t user_trap_hanlder(uint64_t scause, uint64_t sepc, uint64_t stval)
                 kexit(-1);
         }
 
-        
-        if (SIGNAL_READY(ts)) {
+        if (SIGNAL_READY(ts))
+        {
                 // TODO: 检查是否有信号需要处理
                 uint64_t func_addr;
-
                 // 构建信号帧
                 struct sigframe *sf = slab_alloc(sizeof(struct sigframe));
+                if (do_signal_handle(ts, &func_addr, &(sf->signo)) != DO_SIGNAL_DONE ||
+                    ts->dead == 1)
+                {
+                        slab_free(sf);
+                        if (ts->dead == 1)
+                        {
+                                kexit(9);
+                        }
+                }
+                else
+                {
+                        // 保存当前的用户寄存器
+                        memcpy(&sf->regs, ts->utf, sizeof(*ts->utf));
+                        sf->old_blocked = ts->signal_blocked;
+                        sf->signal_trampoline = SIGNAL_TRAMPOLINE;
+                        // 先在用户栈上向下腾出空间，避免信号帧跨越栈顶。
+                        uint64_t frame_addr = ts->utf->sp - sizeof(struct sigframe);
+                        if (copy_to_user(ts->pg, frame_addr, (char *)sf, sizeof(struct sigframe)) != 0)
+                        {
+                                slab_free(sf);
+                                to_kill(ts);
+                                kexit(-1);
+                        }
+                        else
+                        {
+                                ts->sf_addr = frame_addr;
+                                ts->utf->sp = frame_addr;
+                                // 设置基本参数
+                                ts->utf->sepc = func_addr;
+                                ts->utf->a0 = sf->signo;
+                                ts->utf->ra = sf->signal_trampoline;
 
-                do_signal_handle(ts, &func_addr,&(sf->signo));
-
-                
-                // 保存当前的用户寄存器
-                memcpy(&sf->regs, &ts->utf, sizeof(struct trapframe));
-                sf->old_blocked = ts->signal_blocked;
-                sf->signal_trampoline = (uint64_t)__signal_trampoline_;
-
-                // 将信号帧拷贝到用户
-                copy_to_user(ts->pg, ts->utf->sp, (char *)sf, sizeof(struct sigframe));
-                ts->sf_addr = ts->utf->sp;
-                // 空出栈
-                ts->utf->sp -= sizeof(struct sigframe);
-                // 设置基本参数
-                ts->utf->sepc = func_addr;
-                ts->utf->a0= sf->signo;
-                ts->utf->ra = sf->signal_trampoline;
-                slab_free(sf);
-                 
+                                slab_free(sf);
+                        }
+                }
         }
 
         setup_return_trapframe(ts);
@@ -256,8 +267,6 @@ void init_kernel_trap_vec()
 {
         w_stvec((uint64_t)kernel_trap_vec);
 }
-
-
 
 static void show_kernel_trap_error_info(uint64_t scause,
                                         uint64_t sepc,

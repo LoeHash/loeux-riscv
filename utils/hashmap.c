@@ -448,3 +448,112 @@ bool hash_table_insert_if_absent(hash_table_t* ht,
 	release(&ht->lock);
 	return true;
 }
+
+
+bool hash_table_insert_u64(hash_table_t *ht, uint64_t key,
+                           void *value, bool overwrite)
+{
+    uint32_t hash, index;
+    hash_node_t *node, *new_node;
+
+    if (!ht)
+        return false;
+
+    hash = ht->hash_func(&key, sizeof(key));
+    index = hash % ht->size;
+
+    acquire(&ht->lock);
+
+    node = ht->buckets[index];
+    while (node) {
+        if (node->hash == hash && node->key_len == sizeof(key) &&
+            ht->key_equal(node->key, &key, sizeof(key))) {
+            if (overwrite) {
+                node->value = value;
+                release(&ht->lock);
+                return true;
+            }
+            release(&ht->lock);
+            return false;
+        }
+        node = node->next;
+    }
+
+    if ((ht->count + 1) * 100 / ht->size > HASH_TABLE_LOAD_FACTOR) {
+        if (!hash_table_resize(ht, ht->size * 2))
+            panic_wrong("hash_table_insert_u64: resize failed\n");
+        index = hash % ht->size;
+    }
+
+    new_node = (hash_node_t *)slab_alloc(sizeof(hash_node_t));
+    if (!new_node) {
+        panic_wrong("hash_table_insert_u64: slab_alloc(node) failed\n");
+        release(&ht->lock);
+        return false;
+    }
+
+    new_node->key_inline = key;
+    new_node->key       = &new_node->key_inline;  /* 指向自身内部，天然持久 */
+    new_node->value     = value;
+    new_node->key_len   = sizeof(key);
+    new_node->hash      = hash;
+    new_node->next      = ht->buckets[index];
+    ht->buckets[index]  = new_node;
+    ht->count++;
+
+    release(&ht->lock);
+    return true;
+}
+
+bool hash_table_insert_u64_if_absent(hash_table_t *ht, uint64_t key,
+                                     void *value)
+{
+    return hash_table_insert_u64(ht, key, value, false);
+}
+
+void *hash_table_lookup_u64(hash_table_t *ht, uint64_t key)
+{
+    
+    return hash_table_lookup(ht, &key, sizeof(key));
+}
+
+bool hash_table_delete_u64(hash_table_t *ht, uint64_t key)
+{
+    return hash_table_delete(ht, &key, sizeof(key));
+}
+
+
+bool hash_table_delete_u64_ex(hash_table_t *ht, uint64_t key, void **out_value)
+{
+    uint32_t hash, index;
+    hash_node_t *node, *prev;
+    bool found = false;
+
+    if (!ht) return false;
+    hash = ht->hash_func(&key, sizeof(key));
+    index = hash % ht->size;
+
+    acquire(&ht->lock);
+    prev = NULL;
+    node = ht->buckets[index];
+    while (node) {
+        if (node->hash == hash && node->key_len == sizeof(key) &&
+            ht->key_equal(node->key, &key, sizeof(key))) {
+            if (prev) prev->next = node->next;
+            else ht->buckets[index] = node->next;
+            if (out_value) *out_value = node->value;
+            slab_free(node);
+            ht->count--;
+            found = true;
+            break;
+        }
+        prev = node;
+        node = node->next;
+    }
+    
+    if (found && ht->size > HASH_TABLE_MIN_SIZE &&
+        ht->count * 100 / ht->size < HASH_TABLE_LOAD_FACTOR / 2)
+        hash_table_resize(ht, ht->size / 2);
+    release(&ht->lock);
+    return found;
+}

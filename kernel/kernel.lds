@@ -20,6 +20,11 @@ SECTIONS
                 *(.text._trampoline_ret)
         }
 
+        . = ALIGN(4096);
+        .signal_trampoline : {
+                *(.text.__signal_trampoline_)
+        }
+
         .text :{
                 *(.text*)
         }

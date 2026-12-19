@@ -241,6 +241,11 @@ struct task_struct
         uint64_t sf_addr;                                      // 信号帧的地址
 };
 
+struct task_entry {
+    pid_t pid;
+    struct task_struct *task;
+};
+
 // 信号帧 在用户栈上
 struct sigframe {
 

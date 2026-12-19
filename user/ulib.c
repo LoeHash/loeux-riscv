@@ -2,6 +2,68 @@
 
 // STDIO //////////////////////////////////////////////////////////
 
+
+// 注册信号处理函数，返回旧 handler
+signal_handler_t signal(int signo, signal_handler_t handler)
+{
+        signal_handler_t ret;
+        __asm__ volatile("mv a0, %1\n"
+                         "mv a1, %2\n"
+                         "li a7, %3\n"
+                         "ecall\n"
+                         "mv %0, a0\n"
+                         : "=r"(ret)
+                         : "r"(signo), "r"(handler), "i"(SYSCALL_SIGNAL)
+                         : "a0", "a1", "a7", "memory");
+        return ret;
+}
+
+// 向 pid 发送信号
+int kill(int pid, int signo)
+{
+        int ret;
+        __asm__ volatile("mv a0, %1\n"
+                         "mv a1, %2\n"
+                         "li a7, %3\n"
+                         "ecall\n"
+                         "mv %0, a0\n"
+                         : "=r"(ret)
+                         : "r"(pid), "r"(signo), "i"(SYSCALL_KILL)
+                         : "a0", "a1", "a7", "memory");
+        return ret;
+}
+
+// 向自己发送信号
+int raise(int signo)
+{
+        int ret;
+        __asm__ volatile("mv a0, %1\n"
+                         "li a7, %2\n"
+                         "ecall\n"
+                         "mv %0, a0\n"
+                         : "=r"(ret)
+                         : "r"(signo), "i"(SYSCALL_RAISE)
+                         : "a0", "a7", "memory");
+        return ret;
+}
+
+// 设置阻塞掩码
+int sigprocmask(int how, const signal_pending_mask_t *set,
+                signal_pending_mask_t *oldset)
+{
+        int ret;
+        __asm__ volatile("mv a0, %1\n"
+                         "mv a1, %2\n"
+                         "mv a2, %3\n"
+                         "li a7, %4\n"
+                         "ecall\n"
+                         "mv %0, a0\n"
+                         : "=r"(ret)
+                         : "r"(how), "r"(set), "r"(oldset), "i"(SYSCALL_SIGPROCMASK)
+                         : "a0", "a1", "a2", "a7", "memory");
+        return ret;
+}
+
 int get_all_task(const void *buf)
 {
         int ret;
