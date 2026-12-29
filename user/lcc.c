@@ -4266,24 +4266,53 @@ static void apply_relocation(struct LinkObj* o,
 	case R_RISCV_64:
 		wr64(loc, (unsigned long long)((long long)S + r->r_addend));
 		break;
-	case R_RISCV_JAL:
-		patch_j(loc, (long long)S + r->r_addend - (long long)P);
+	case R_RISCV_JAL: {
+		long long d = (long long)S + r->r_addend - (long long)P;
+		if (d < -0x100000LL || d > 0xffffeLL || (d & 1) != 0) {
+			die_plain("lcc: R_RISCV_JAL relocation out of range");
+			return;
+		}
+		patch_j(loc, d);
 		break;
-	case R_RISCV_BRANCH:
-		patch_b(loc, (long long)S + r->r_addend - (long long)P);
+	}
+	case R_RISCV_BRANCH: {
+		long long d = (long long)S + r->r_addend - (long long)P;
+		if (d < -0x1000LL || d > 0xffeLL || (d & 1) != 0) {
+			die_plain("lcc: R_RISCV_BRANCH relocation out of range");
+			return;
+		}
+		patch_b(loc, d);
 		break;
-	case R_RISCV_RVC_BRANCH:
-		patch_rvc_branch(loc,
-				 (long long)S + r->r_addend - (long long)P);
+	}
+	case R_RISCV_RVC_BRANCH: {
+		long long d = (long long)S + r->r_addend - (long long)P;
+		if (d < -0x100LL || d > 0xfeLL || (d & 1) != 0) {
+			die_plain("lcc: R_RISCV_RVC_BRANCH relocation out of range");
+			return;
+		}
+		patch_rvc_branch(loc, d);
 		break;
-	case R_RISCV_RVC_JUMP:
-		patch_rvc_jump(loc, (long long)S + r->r_addend - (long long)P);
+	}
+	case R_RISCV_RVC_JUMP: {
+		long long d = (long long)S + r->r_addend - (long long)P;
+		if (d < -0x800LL || d > 0x7feLL || (d & 1) != 0) {
+			die_plain("lcc: R_RISCV_RVC_JUMP relocation out of range");
+			return;
+		}
+		patch_rvc_jump(loc, d);
 		break;
+	}
 	case R_RISCV_CALL:
 	case R_RISCV_CALL_PLT: {
 		long long d = (long long)S + r->r_addend - (long long)P;
-		long long hi = (d + 0x800) >> 12;
-		long long lo = d - (hi << 12);
+		long long hi;
+		long long lo;
+		if (d < -0x80000000LL || d > 0x7ffff7ffLL) {
+			die_plain("lcc: R_RISCV_CALL relocation out of range");
+			return;
+		}
+		hi = (d + 0x800) >> 12;
+		lo = d - (hi << 12);
 		patch_u(loc, hi << 12);
 		patch_i(loc + 4, lo);
 		break;
@@ -4302,7 +4331,12 @@ static void apply_relocation(struct LinkObj* o,
 		break;
 	case R_RISCV_PCREL_HI20: {
 		long long d = (long long)S + r->r_addend - (long long)P;
-		long long hi = (d + 0x800) >> 12;
+		long long hi;
+		if (d < -0x80000000LL || d > 0x7ffff7ffLL) {
+			die_plain("lcc: R_RISCV_PCREL_HI20 relocation out of range");
+			return;
+		}
+		hi = (d + 0x800) >> 12;
 		patch_u(loc, hi << 12);
 		break;
 	}
