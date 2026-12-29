@@ -406,7 +406,7 @@ void pg_user_vmfree(page_table pagetable, uint64_t sz)
 {
         if (sz > 0)
         {
-                pg_unmap(pagetable, 0x1000, PGROUNDUP(sz) / PG_4K_SHIFT, 1);
+                pg_unmap(pagetable, USER_BASE_PROG_ADDR, PGROUNDUP(sz) / PG_4K_SHIFT, 1);
         }
         // 释放栈
         // 从顶部开始，因此需要减去页
